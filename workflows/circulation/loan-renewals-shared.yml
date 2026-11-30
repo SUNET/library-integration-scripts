@@ -71,7 +71,7 @@ tasks:
     type: exponential
     interval: PT30S
     maxInterval: PT5M
-    maxAttempt: 3
+    maxAttempts: 3
   containerImage: "{{ inputs.image }}"
   taskRunner:
     type: io.kestra.plugin.scripts.runner.docker.Docker
@@ -129,7 +129,7 @@ triggers:
     tenant: bth
     environment: test
     execute: false
-    renewal_window_rate: 0.1
+    renewal_window_rate: 0.2
 
 - id: schedule_hh
   type: io.kestra.plugin.core.trigger.Schedule
