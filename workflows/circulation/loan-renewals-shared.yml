@@ -66,7 +66,7 @@ inputs:
 
 tasks:
 - id: renew_loans
-  type: io.kestra.plugin.scripts.python.Commands
+  type: io.kestra.plugin.scripts.shell.Commands
   retry:
     type: exponential
     interval: PT30S
@@ -76,6 +76,7 @@ tasks:
   taskRunner:
     type: io.kestra.plugin.scripts.runner.docker.Docker
     pullPolicy: IF_NOT_PRESENT
+    fileHandlingStrategy: MOUNT
   env:
     ENVIRONMENT: "{{ inputs.environment }}"
     TENANT_KEY: "{{ inputs.tenant }}"
@@ -122,18 +123,18 @@ tasks:
 triggers:
 - id: schedule_bth
   type: io.kestra.plugin.core.trigger.Schedule
-  cron: "0 */6 * * *"
+  cron: "*/8 * * * *"
   timezone: Europe/Stockholm
-  disabled: true
+  disabled: false
   inputs:
     tenant: bth
     environment: test
-    execute: false
+    execute: true
     renewal_window_rate: 0.2
 
 - id: schedule_hh
   type: io.kestra.plugin.core.trigger.Schedule
-  cron: "0 */6 * * *"
+  cron: "*/10 * * * *"
   timezone: Europe/Stockholm
   disabled: true
   inputs:

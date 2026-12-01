@@ -86,8 +86,8 @@ if __name__ == "__main__":
     folio_client = get_client()
 
     # insts = asyncio.run(get_tenant_institution(folio_client))
-    fixed_due_date_schedules = asyncio.run(get_fixed_due_date_schedules(folio_client))
-    docs = json.dumps(fixed_due_date_schedules, indent=2)
-    # save_json_to_file(fixed_due_date_schedules, "fixed_due_date_schedules.json")
+    open_loans = asyncio.run(get_open_loans(folio_client))
+    docs = json.dumps(open_loans, indent=2)
+    # save_json_to_file(open_loans, "open_loans.json")
 
     # print("Institutions:", insts)

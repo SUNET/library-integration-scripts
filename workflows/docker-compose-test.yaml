@@ -1,0 +1,76 @@
+# Test compose file using host bind mounts instead of named volumes for Kestra storage.
+# Pre-create directories as UID 1000 before starting:
+#   mkdir -p ./storage /tmp/kestra-wd
+#   docker compose -f docker-compose-test.yaml up -d
+services:
+  postgres:
+    image: postgres:18
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kestra}
+      POSTGRES_USER: ${POSTGRES_USER:-kestra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kestra:
+    image: kestra/kestra:v2.0.13
+    pull_policy: always
+    restart: unless-stopped
+    # Kestra, by default, has a termination grace period of 5m. We need to wait a little more to be sure no active tasks are running.
+    stop_grace_period: 6m
+    # Run as UID 1000 (matching non-root `appuser` in integration images) with Docker socket group access.
+    # Set DOCKER_GID in .env via: stat -c '%g' /var/run/docker.sock
+    user: "1000:1000"
+    group_add:
+      - "${DOCKER_GID:-999}"
+    command: server standalone --flow-path /app/flows
+    env_file:
+      - .env
+    volumes:
+      - ${KESTRA_STORAGE_DIR:-./storage}:/app/storage
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/kestra-wd:/tmp/kestra-wd
+      - ./tests:/app/flows/tests:ro
+      - ./circulation:/app/flows/circulation:ro
+    environment:
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-kestra}
+            driverClassName: org.postgresql.Driver
+            username: ${POSTGRES_USER:-kestra}
+            password: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+        kestra:
+          tutorial-flows:
+            enabled: false
+          server:
+            basic-auth:
+              enabled: true
+              username: ${KESTRA_BASIC_AUTH_USERNAME:?KESTRA_BASIC_AUTH_USERNAME must be set in .env}
+              password: ${KESTRA_BASIC_AUTH_PASSWORD:?KESTRA_BASIC_AUTH_PASSWORD must be set in .env}
+          repository:
+            type: postgres
+          storage:
+            type: local
+            local:
+              base-path: "/app/storage"
+          queue:
+            type: postgres
+          tasks:
+            tmp-dir:
+              path: /tmp/kestra-wd/tmp
+          url: ${KESTRA_URL:-http://localhost:8080/}
+    ports:
+      - "${KESTRA_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+    driver: local

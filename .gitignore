@@ -229,5 +229,8 @@ integrations/loan-renewals/*.json
 **/*.json
 library-integration-scripts/workflows/.env
 workflows/.env
+workflows/storage/
 **/*.env
-**/*.env
+library-integration-scripts/puppet-setup
+library-integration-scripts/puppet-setup/*
+puppet-setup/*

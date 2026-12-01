@@ -33,6 +33,28 @@ SECRET_FOLIO_SECRET_BTH=<base64-encoded-secret>
 # SECRET_FOLIO_SECRET_HH=<base64-encoded-secret>
 ```
 
+Run this from workflows/ so Compose targets the exact mounted volume and /tmp/kestra-wd:
+
+```bash
+docker compose run --rm --user root --entrypoint "" kestra chown -R 1000:1000 /app/storage /tmp/kestra-wd
+docker compose up -d --force-recreate kestra
+```
+
+Automatic fix for local + fresh servers: add a one-shot kestra-perms init service in workflows/docker-compose.yml that runs chown -R 1000:1000 /app/storage /tmp/kestra-wd once before kestra starts.
+
+```bash
+chown -R 1000:1000 /app/storage /tmp/kestra-wd
+```
+
+Created workflows/docker-compose-test.yaml and added workflows/storage/ to .gitignore.
+
+To test from workflows/:
+
+```bash
+mkdir -p ./storage /tmp/kestra-wd
+docker compose -f docker-compose-test.yaml up -d
+```
+
 ### Non-interactive Admin Setup (Servers / CI)
 
 `workflows/docker-compose.yml` configures basic auth from `.env` so Kestra initializes automatically without needing to visit `/ui/setup`:
@@ -47,6 +69,7 @@ kestra:
 ```
 
 Requirements:
+
 - `username` must be a valid email address.
 - `password` must be at least 8 characters with uppercase, lowercase, and a number.
 - No default passwords are set in `docker-compose.yml`; Docker Compose fails fast if `POSTGRES_PASSWORD`, `KESTRA_BASIC_AUTH_USERNAME`, or `KESTRA_BASIC_AUTH_PASSWORD` is missing.
@@ -62,6 +85,7 @@ docker compose up -d
 Open the Kestra UI at `http://localhost:8080` and sign in with `KESTRA_BASIC_AUTH_USERNAME` / `KESTRA_BASIC_AUTH_PASSWORD`.
 
 > **Notes:**
+>
 > - Mounting `/var/run/docker.sock` and `/tmp/kestra-wd` (with `user: "root"` in local dev) allows Kestra's `Docker` task runner to launch `ghcr.io/astral-sh/uv:python3.11-bookworm-slim` containers for each integration task.
 > - Port `8081` (management/actuator) is intentionally not exposed because it is unauthenticated by default.
 
