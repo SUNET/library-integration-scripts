@@ -1,7 +1,10 @@
 # Test compose file using host bind mounts instead of named volumes for Kestra storage.
 # Pre-create directories as UID 1000 before starting:
-#   mkdir -p ./storage /tmp/kestra-wd
+#   mkdir -p ./storage /tmp/kestra-wd && sudo chown -R 1000:1000 ./storage /tmp/kestra-wd
 #   docker compose -f docker-compose-test.yaml up -d
+# Flows in ./circulation and ./tests are uploaded by the one-shot deploy-flows service once Kestra
+# is healthy. Re-deploy after editing a flow:
+#   docker compose -f docker-compose-test.yaml up deploy-flows
 services:
   postgres:
     image: postgres:18
@@ -18,15 +21,9 @@ services:
       retries: 10
 
   kestra:
-    # Slim Kestra + plugin-script-shell, built from ../kestra/Dockerfile.
     # sudo chown -R 1000:1000 ./storage /tmp/kestra-wd
     # docker compose -f docker-compose-test.yaml up -d
-    build:
-      context: ../kestra
-      dockerfile: Dockerfile
-    image: kestra-slim-shell:v2.0.14
-    # Build locally instead of pulling; unchanged Dockerfile layers are reused from cache.
-    pull_policy: build
+    image: ghcr.io/sunet/kestra-slim-shell:v2.0.14
     restart: unless-stopped
     # Kestra, by default, has a termination grace period of 5m. We need to wait a little more to be sure no active tasks are running.
     stop_grace_period: 6m
@@ -35,15 +32,15 @@ services:
     user: "1000:1000"
     group_add:
       - "${DOCKER_GID:-999}"
-    command: server standalone --flow-path /app/flows
+    command: server standalone
     env_file:
       - .env
     volumes:
       - ${KESTRA_STORAGE_DIR:-./storage}:/app/storage
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/kestra-wd:/tmp/kestra-wd
-      - ./tests:/app/flows/tests:ro
-      - ./circulation:/app/flows/circulation:ro
+    # Flows are not loaded with --flow-path: Kestra 2.0 reads that folder before it loads /app/plugins,
+    # so flows using plugin-script-shell would be rejected. deploy-flows uploads them once Kestra is up.
     environment:
       KESTRA_CONFIGURATION: |
         datasources:
@@ -55,6 +52,10 @@ services:
         kestra:
           tutorial-flows:
             enabled: false
+          plugins:
+            # Only use the plugins baked into the image; never download plugins at runtime.
+            auto-install:
+              enabled: false
           server:
             basic-auth:
               enabled: true
@@ -74,8 +75,32 @@ services:
           url: ${KESTRA_URL:-http://localhost:8080/}
     ports:
       - "${KESTRA_PORT:-8080}:8080"
+    healthcheck:
+      # /ping answers without authentication once the API is up.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
     depends_on:
       postgres:
+        condition: service_healthy
+
+  # One-shot: uploads the flows to Kestra after it is healthy, then exits.
+  deploy-flows:
+    image: kestra/kestractl:3.15.0@sha256:9809eba15f51efb80502dee6630add36ee0c7d7b9d444bebcaf887aa7290b988
+    restart: "no"
+    environment:
+      KESTRACTL_HOST: http://kestra:8080
+      KESTRACTL_TENANT: main
+      KESTRACTL_USERNAME: ${KESTRA_BASIC_AUTH_USERNAME:?KESTRA_BASIC_AUTH_USERNAME must be set in .env}
+      KESTRACTL_PASSWORD: ${KESTRA_BASIC_AUTH_PASSWORD:?KESTRA_BASIC_AUTH_PASSWORD must be set in .env}
+    volumes:
+      - ./circulation:/flows/circulation:ro
+      - ./tests:/flows/tests:ro
+    command: ["flows", "deploy", "/flows", "--override"]
+    depends_on:
+      kestra:
         condition: service_healthy
 
 volumes:

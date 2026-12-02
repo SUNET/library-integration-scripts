@@ -12,7 +12,7 @@ inputs:
 
 - id: image
   type: STRING
-  defaults: ghcr.io/sunet/loan-renewals:0.1.0
+  defaults: ghcr.io/sunet/loan-renewals:0.1.2
   description: Pre-built Docker image for loan-renewals.
 
 - id: environment

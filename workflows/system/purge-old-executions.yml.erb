@@ -1,0 +1,30 @@
+# Managed by Puppet (bibliotek::integration_scripts) - local changes will be overwritten.
+id: purge-old-executions
+namespace: system
+description: |
+  Nightly clean-up: deletes finished executions older than <%= @execution_retention_days %> days,
+  together with their logs, metrics and output files (e.g. renewal reports) in internal storage.
+  Running or queued executions are never deleted. Deleted data cannot be recovered.
+
+tasks:
+<% @purge_namespaces.each do |ns| -%>
+- id: purge_<%= ns.gsub(/[^A-Za-z0-9]/, '_') %>
+  type: io.kestra.plugin.core.execution.PurgeExecutions
+  namespace: <%= ns %>
+  endDate: "{{ now() | dateAdd(-<%= @execution_retention_days %>, 'DAYS') }}"
+  states:
+  - SUCCESS
+  - WARNING
+  - FAILED
+  - KILLED
+  purgeExecution: true
+  purgeLog: true
+  purgeMetric: true
+  purgeStorage: true
+
+<% end -%>
+triggers:
+- id: nightly
+  type: io.kestra.plugin.core.trigger.Schedule
+  cron: "<%= @purge_cron %>"
+  timezone: Europe/Stockholm
