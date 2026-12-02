@@ -471,16 +471,26 @@ class TestAutoRenewalService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary_fixed.attempts[0].result, "dry_run")
 
 
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+TENANTS_FIXTURE = FIXTURES_DIR / "tenants.toml"
+
+
 class TestMultiTenantConfigAndCli(unittest.IsolatedAsyncioTestCase):
-    def test_load_repo_default_tenants_toml(self) -> None:
-        toml_path = Path(__file__).resolve().parents[1] / "tenants.toml"
-        jobs = load_tenants_config(toml_path)
+    def test_load_tenants_config_applies_defaults(self) -> None:
+        jobs = load_tenants_config(TENANTS_FIXTURE)
+        self.assertEqual(set(jobs), {"bth", "hh", "mdu"})
+        for job in jobs.values():
+            self.assertIsNone(job.config.allowed_loan_type_names)
+            self.assertEqual(job.config.renewal_window_rate, 0.1)
+            self.assertFalse(job.config.include_fixed_policy)
+            self.assertEqual(job.config.group_max_loan_days["student"], 180)
+
+    def test_load_tenants_config_enabled_flag(self) -> None:
+        jobs = load_tenants_config(TENANTS_FIXTURE)
         self.assertTrue(jobs["bth"].enabled)
-        self.assertIsNone(jobs["bth"].config.allowed_loan_type_names)
-        self.assertEqual(jobs["bth"].config.renewal_window_rate, 0.1)
-        self.assertFalse(jobs["bth"].config.include_fixed_policy)
         self.assertFalse(jobs["hh"].enabled)
-        self.assertFalse(jobs["mdu"].enabled)
+        # enabled defaults to true when omitted
+        self.assertTrue(jobs["mdu"].enabled)
 
     def test_load_tenants_config_merges_defaults_and_overrides(self) -> None:
         content = """
@@ -534,15 +544,14 @@ group_max_loan_days = { staff = 365, student = 120 }
         self.assertTrue(multi)
         self.assertEqual([j.key for j in jobs], ["bth", "hh", "mdu"])
 
-        # --config tenants.toml with CLI override
-        toml_path = Path(__file__).resolve().parents[1] / "tenants.toml"
+        # --config with CLI override: only enabled tenants run (fixture: bth, mdu enabled; hh disabled)
         args_cfg = parser.parse_args(
-            ["--config", str(toml_path), "--all-tenants", "--renewal-window-rate", "0.2"]
+            ["--config", str(TENANTS_FIXTURE), "--all-tenants", "--renewal-window-rate", "0.2"]
         )
         jobs, multi = _resolve_jobs(args_cfg)
         self.assertTrue(multi)
-        self.assertEqual([j.key for j in jobs], ["bth"])
-        self.assertEqual(jobs[0].config.renewal_window_rate, 0.2)
+        self.assertEqual([j.key for j in jobs], ["bth", "mdu"])
+        self.assertTrue(all(j.config.renewal_window_rate == 0.2 for j in jobs))
 
     async def test_run_for_tenants_isolates_errors(self) -> None:
         ok_summary = RenewalRunSummary(

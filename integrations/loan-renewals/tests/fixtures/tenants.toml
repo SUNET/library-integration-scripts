@@ -1,0 +1,21 @@
+# Test fixture for tests/test_renewals.py. Independent of the deployed tenants.toml.
+[defaults]
+renewal_window_rate = 0.1
+include_fixed_policy = false
+include_overdue = false
+include_grace_period = false
+allowed_loan_type_names = []
+allowed_loan_type_ids = []
+group_max_loan_days = { staff = 365, student = 180 }
+page_size = 100
+max_retries = 3
+retry_backoff_seconds = 1.0
+
+[tenants.bth]
+enabled = true
+
+[tenants.hh]
+enabled = false
+
+# enabled omitted: defaults to true
+[tenants.mdu]
