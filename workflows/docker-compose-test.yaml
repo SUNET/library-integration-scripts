@@ -18,8 +18,15 @@ services:
       retries: 10
 
   kestra:
-    image: kestra/kestra:v2.0.13
-    pull_policy: always
+    # Slim Kestra + plugin-script-shell, built from ../kestra/Dockerfile.
+    # sudo chown -R 1000:1000 ./storage /tmp/kestra-wd
+    # docker compose -f docker-compose-test.yaml up -d
+    build:
+      context: ../kestra
+      dockerfile: Dockerfile
+    image: kestra-slim-shell:v2.0.14
+    # Build locally instead of pulling; unchanged Dockerfile layers are reused from cache.
+    pull_policy: build
     restart: unless-stopped
     # Kestra, by default, has a termination grace period of 5m. We need to wait a little more to be sure no active tasks are running.
     stop_grace_period: 6m
